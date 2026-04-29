@@ -1,102 +1,244 @@
-import Image, { type ImageProps } from "next/image";
-import { Button } from "@repo/ui/button";
-import styles from "./page.module.css";
+"use client";
+import React, { useEffect, useRef, useState } from "react";
+import { useSocket } from "../context/socketProvider";
 
-type Props = Omit<ImageProps, "src"> & {
-  srcLight: string;
-  srcDark: string;
-};
+const Page = () => {
+  // socketId is our own ID — we compare msg.senderId === socketId to decide
+  // which side to render the bubble: RIGHT for me, LEFT for others.
+  const { sendMessage, receivedMessages, socketId } = useSocket();
+  const [input, setInput] = useState("");
+  const bottomRef = useRef<HTMLDivElement>(null); // used to auto-scroll to the latest message
 
-const ThemeImage = (props: Props) => {
-  const { srcLight, srcDark, ...rest } = props;
+  // Auto-scroll to the bottom every time a new message arrives
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [receivedMessages]);
+
+  const handleSend = () => {
+    if (input.trim() === "") return;
+    sendMessage(input);
+    setInput("");
+  };
+
+  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") handleSend();
+  };
+
+  // Format ISO timestamp to a readable HH:MM format for message display
+  const formatTime = (timestamp: string) =>
+    new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
   return (
-    <>
-      <Image {...rest} src={srcLight} className="imgLight" />
-      <Image {...rest} src={srcDark} className="imgDark" />
-    </>
-  );
-};
+    <div style={styles.container}>
+      <div style={styles.header}>
+        <h2 style={{ margin: 0 }}>💬 Chat Room</h2>
+        <span style={styles.onlineIndicator}>● Online</span>
+      </div>
 
-export default function Home() {
-  return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <ThemeImage
-          className={styles.logo}
-          srcLight="turborepo-dark.svg"
-          srcDark="turborepo-light.svg"
-          alt="Turborepo logo"
-          width={180}
-          height={38}
-          priority
+      {/* Messages Section */}
+      <div style={styles.messagesContainer}>
+        {receivedMessages.length === 0 ? (
+          <p style={styles.emptyText}>No messages yet. Start chatting!</p>
+        ) : (
+          receivedMessages.map((msg, index) => {
+            // KEY logic: if the senderId matches our own socketId → show on RIGHT (my message)
+            // otherwise → show on LEFT (someone else's message)
+            const isMe = msg.senderId === socketId;
+
+            return (
+              <div
+                key={index}
+                style={{
+                  ...styles.messageWrapper,
+                  justifyContent: isMe ? "flex-end" : "flex-start",
+                }}
+              >
+                {/* Avatar shown on LEFT for other users */}
+                {!isMe && (
+                  <div style={styles.avatar}>
+                    {msg.senderId.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+
+                <div style={{ maxWidth: "70%" }}>
+                  {/* Sender label — shows shortened socket ID for others, "You" for self */}
+                  <span
+                    style={{
+                      ...styles.senderLabel,
+                      textAlign: isMe ? "right" : "left",
+                      display: "block",
+                    }}
+                  >
+                    {isMe ? "You" : `${msg.senderId.slice(0, 8)}...`}
+                  </span>
+
+                  {/* Message bubble — blue on right for me, purple on left for others */}
+                  <div
+                    style={{
+                      ...styles.messageBubble,
+                      ...(isMe ? styles.myMessage : styles.otherMessage),
+                    }}
+                  >
+                    <p style={{ margin: 0 }}>{msg.message}</p>
+                  </div>
+
+                  {/* Timestamp below the bubble */}
+                  <span
+                    style={{
+                      ...styles.timestamp,
+                      textAlign: isMe ? "right" : "left",
+                      display: "block",
+                    }}
+                  >
+                    {formatTime(msg.timestamp)}
+                  </span>
+                </div>
+
+                {/* Avatar shown on RIGHT for self */}
+                {isMe && (
+                  <div style={{ ...styles.avatar, backgroundColor: "#e94560" }}>Me</div>
+                )}
+              </div>
+            );
+          })
+        )}
+        {/* Invisible anchor div — scrollIntoView targets this to keep view at latest message */}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Input Section */}
+      <div style={styles.inputContainer}>
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleKeyPress}
+          placeholder="Type a message..."
+          style={styles.input}
         />
-        <ol>
-          <li>
-            Get started by editing <code>apps/web/app/page.tsx</code>
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
-
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new/clone?demo-description=Learn+to+implement+a+monorepo+with+a+two+Next.js+sites+that+has+installed+three+local+packages.&demo-image=%2F%2Fimages.ctfassets.net%2Fe5382hct74si%2F4K8ZISWAzJ8X1504ca0zmC%2F0b21a1c6246add355e55816278ef54bc%2FBasic.png&demo-title=Monorepo+with+Turborepo&demo-url=https%3A%2F%2Fexamples-basic-web.vercel.sh%2F&from=templates&project-name=Monorepo+with+Turborepo&repository-name=monorepo-turborepo&repository-url=https%3A%2F%2Fgithub.com%2Fvercel%2Fturborepo%2Ftree%2Fmain%2Fexamples%2Fbasic&root-directory=apps%2Fdocs&skippable-integrations=1&teamSlug=vercel&utm_source=create-turbo"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            href="https://turborepo.dev/docs?utm_source"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.secondary}
-          >
-            Read our docs
-          </a>
-        </div>
-        <Button appName="web" className={styles.secondary}>
-          Open alert
-        </Button>
-      </main>
-      <footer className={styles.footer}>
-        <a
-          href="https://vercel.com/templates?search=turborepo&utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          href="https://turborepo.dev?utm_source=create-turbo"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to turborepo.dev →
-        </a>
-      </footer>
+        <button onClick={handleSend} style={styles.sendButton}>
+          ➤
+        </button>
+      </div>
     </div>
   );
-}
+};
+
+const styles: { [key: string]: React.CSSProperties } = {
+  container: {
+    display: "flex",
+    flexDirection: "column",
+    height: "100vh",
+    maxWidth: "650px",
+    margin: "0 auto",
+    fontFamily: "Arial, sans-serif",
+    backgroundColor: "#1a1a2e",
+    color: "#fff",
+  },
+  header: {
+    padding: "16px 20px",
+    backgroundColor: "#16213e",
+    textAlign: "center",
+    borderBottom: "1px solid #0f3460",
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "12px",
+  },
+  onlineIndicator: {
+    color: "#4caf50",
+    fontSize: "12px",
+  },
+  messagesContainer: {
+    flex: 1,
+    overflowY: "auto",
+    padding: "16px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+  emptyText: {
+    textAlign: "center",
+    color: "#888",
+    marginTop: "40px",
+  },
+  // Wrapper row for each message — justifyContent flips direction (left vs right)
+  messageWrapper: {
+    display: "flex",
+    alignItems: "flex-end",
+    gap: "8px",
+  },
+  // Circular avatar showing initials (others) or "Me" (self)
+  avatar: {
+    width: "32px",
+    height: "32px",
+    borderRadius: "50%",
+    backgroundColor: "#533483",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "11px",
+    fontWeight: "bold",
+    flexShrink: 0,
+    color: "#fff",
+  },
+  messageBubble: {
+    padding: "10px 14px",
+    borderRadius: "18px",
+    wordWrap: "break-word",
+    fontSize: "14px",
+    lineHeight: "1.4",
+  },
+  // MY messages — blue bubble on the RIGHT
+  myMessage: {
+    backgroundColor: "#0f3460",
+    borderBottomRightRadius: "4px",
+    color: "#fff",
+  },
+  // OTHERS' messages — purple bubble on the LEFT
+  otherMessage: {
+    backgroundColor: "#533483",
+    borderBottomLeftRadius: "4px",
+    color: "#fff",
+  },
+  senderLabel: {
+    fontSize: "11px",
+    color: "#aaa",
+    marginBottom: "2px",
+  },
+  // Small timestamp shown below each bubble
+  timestamp: {
+    fontSize: "10px",
+    color: "#666",
+    marginTop: "2px",
+  },
+  inputContainer: {
+    display: "flex",
+    padding: "12px",
+    gap: "8px",
+    backgroundColor: "#16213e",
+    borderTop: "1px solid #0f3460",
+  },
+  input: {
+    flex: 1,
+    padding: "12px",
+    borderRadius: "24px",
+    border: "1px solid #0f3460",
+    backgroundColor: "#1a1a2e",
+    color: "#fff",
+    fontSize: "14px",
+    outline: "none",
+  },
+  sendButton: {
+    padding: "12px 18px",
+    borderRadius: "50%",
+    border: "none",
+    backgroundColor: "#e94560",
+    color: "#fff",
+    fontSize: "16px",
+    cursor: "pointer",
+    fontWeight: "bold",
+  },
+};
+
+export default Page;
